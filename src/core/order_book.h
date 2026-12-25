@@ -66,7 +66,7 @@ public:
     void pushBack(OrderPool& pool, OrderIndex orderIndex) noexcept {
         Order& order = pool[orderIndex];
         BookSide& side = at(order.side);
-        const std::uint32_t index = indexOf(order.price);
+        const std::uint32_t index = order.level;
         Level& lvl = side.levels[index];
         order.next = kNullOrder;
         order.prev = lvl.tail;
@@ -85,7 +85,7 @@ public:
     void remove(OrderPool& pool, OrderIndex orderIndex) noexcept {
         const Order& order = pool[orderIndex];
         BookSide& side = at(order.side);
-        const std::uint32_t index = indexOf(order.price);
+        const std::uint32_t index = order.level;
         Level& lvl = side.levels[index];
         if (order.prev == kNullOrder)
             lvl.head = order.next;

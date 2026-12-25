@@ -30,7 +30,6 @@ struct FileSymbol {
     Price maxPrice;
 };
 static_assert(sizeof(FileHeader) == 16 && sizeof(FileSymbol) == 24);
-constexpr std::uint32_t kMaxSymbols = 65536;
 
 class File {
 public:

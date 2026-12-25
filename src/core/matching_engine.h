@@ -129,7 +129,7 @@ private:
         const OrderIndex index = pool_.allocate(); // validateNew saw a free slot
         Order& order = pool_[index];
         order.key = makeKey(c.clientId, c.clientOrderId);
-        order.price = c.price;
+        order.level = taker.limitIndex;
         order.remaining = taker.remaining;
         order.filled = c.quantity - taker.remaining;
         order.bookIndex = bookIndex(book);
@@ -157,11 +157,11 @@ private:
             return cancelResting(book, index, CancelReason::ModifiedToFilled);
 
         const Quantity remaining = c.quantity - order.filled;
-        if (c.price == order.price && remaining <= order.remaining) {
+        if (book.indexOf(c.price) == order.level && remaining <= order.remaining) {
             // Keeps its place in the queue.
             const Quantity reduction = order.remaining - remaining;
             order.remaining = remaining;
-            const std::uint32_t level = book.indexOf(order.price);
+            const std::uint32_t level = order.level;
             book.level(order.side, level).quantity -= reduction;
             emitOrder(EventType::Modified, book, order.side, 0, c.clientId, c.clientOrderId,
                       c.price, c.quantity, remaining);
@@ -184,7 +184,7 @@ private:
             crosses<S>(book.template best<opposite(S)>(), taker))
             return reject(c, RejectReason::PostOnlyWouldTrade);
 
-        const std::uint32_t oldLevel = book.indexOf(order.price);
+        const std::uint32_t oldLevel = order.level;
         book.remove(pool_, index);
         emitOrder(EventType::Modified, book, S, 0, c.clientId, c.clientOrderId, c.price, c.quantity,
                   remaining);
@@ -195,7 +195,7 @@ private:
             release(index);
             return;
         }
-        order.price = c.price;
+        order.level = taker.limitIndex;
         order.remaining = taker.remaining;
         order.filled = c.quantity - taker.remaining;
         book.pushBack(pool_, index);
@@ -257,8 +257,8 @@ private:
             if (book.config().id == symbolId) return &book;
         return nullptr;
     }
-    [[nodiscard]] std::uint32_t bookIndex(const OrderBook& book) const noexcept {
-        return static_cast<std::uint32_t>(&book - books_.data());
+    [[nodiscard]] std::uint16_t bookIndex(const OrderBook& book) const noexcept {
+        return static_cast<std::uint16_t>(&book - books_.data());
     }
     [[nodiscard]] OrderIndex findOrder(const OrderBook& book, const Command& c) const noexcept {
         const OrderIndex index = orders_.find(makeKey(c.clientId, c.clientOrderId));
@@ -274,10 +274,10 @@ private:
     void cancelResting(OrderBook& book, OrderIndex index, CancelReason why) noexcept {
         const Order& order = pool_[index];
         const Side side = order.side;
-        const std::uint32_t level = book.indexOf(order.price);
+        const std::uint32_t level = order.level;
         book.remove(pool_, index);
         emitOrder(EventType::Cancelled, book, side, raw(why), keyClient(order.key),
-                  keyOrder(order.key), order.price, order.remaining, 0);
+                  keyOrder(order.key), book.priceOf(level), order.remaining, 0);
         release(index);
         emitLevel(book, side, level);
     }
@@ -288,8 +288,8 @@ private:
              i = book.template worse<S>(i))
             for (OrderIndex o = book.level(S, i).head; o != kNullOrder; o = pool_[o].next) {
                 const Order& order = pool_[o];
-                visit(book.config().id, S, order.price, keyClient(order.key), keyOrder(order.key),
-                      order.remaining, order.filled);
+                visit(book.config().id, S, book.priceOf(i), keyClient(order.key),
+                      keyOrder(order.key), order.remaining, order.filled);
             }
     }
 

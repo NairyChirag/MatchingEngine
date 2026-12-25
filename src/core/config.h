@@ -25,10 +25,12 @@ struct EngineConfig {
 
 inline constexpr std::uint64_t kMaxLevelsPerSymbol = 1ULL << 26;
 inline constexpr std::uint32_t kMaxOrderCapacity = 1U << 28;
+inline constexpr std::size_t kMaxSymbols = 1U << 16; // Order::bookIndex is 16 bits
 
 // Runs once at startup, where throwing is fine.
 inline void validateConfig(const EngineConfig& config) {
     if (config.symbols.empty()) throw std::invalid_argument("no symbols configured");
+    if (config.symbols.size() > kMaxSymbols) throw std::invalid_argument("too many symbols");
     if (config.orderCapacity == 0 || config.orderCapacity > kMaxOrderCapacity)
         throw std::invalid_argument("order capacity out of range");
     for (std::size_t i = 0; i < config.symbols.size(); ++i) {

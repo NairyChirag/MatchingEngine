@@ -13,17 +13,20 @@ namespace me {
 using OrderIndex = std::uint32_t;
 inline constexpr OrderIndex kNullOrder = UINT32_MAX;
 
+// 32 bytes, so two orders share a cache line and none straddles two. The price
+// is kept as a level index, which is half the size of a tick count.
 struct Order {
     OrderKey key;
-    Price price;
     Quantity remaining;
     Quantity filled; // total = filled + remaining
     OrderIndex next;
     OrderIndex prev;
-    std::uint32_t bookIndex;
+    std::uint32_t level;
+    std::uint16_t bookIndex;
     Side side;
     std::uint8_t flags;
 };
+static_assert(sizeof(Order) == 32);
 
 class OrderPool {
 public:

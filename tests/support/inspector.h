@@ -32,7 +32,7 @@ struct EngineInspector {
                         const Order& order = engine.pool_[o];
                         if (order.remaining == 0) return "resting order with nothing remaining";
                         if (order.prev != prev) return "broken prev link";
-                        if (order.price != book.priceOf(i) || order.side != side ||
+                        if (order.level != i || order.side != side ||
                             order.bookIndex != b)
                             return "order on the wrong level";
                         if (engine.orders_.find(order.key) != o) return "map does not find order";

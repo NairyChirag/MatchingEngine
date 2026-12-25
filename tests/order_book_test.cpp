@@ -17,7 +17,7 @@ struct Fixture : ::testing::Test {
     OrderIndex add(Side side, Price price, Quantity quantity) {
         const OrderIndex i = pool.allocate();
         pool[i].side = side;
-        pool[i].price = price;
+        pool[i].level = book.indexOf(price);
         pool[i].remaining = quantity;
         pool[i].filled = 0;
         book.pushBack(pool, i);
