@@ -44,6 +44,18 @@ public:
         publishTop(*book);
     }
 
+    // Optional hints for a command that will follow in a few steps: first the map
+    // slot, then, once that has arrived, the order it points to.
+    static constexpr std::size_t kPrefetchSlot = 8;
+    static constexpr std::size_t kPrefetchOrder = 4;
+    void prefetchSlot(const Command& c) const noexcept {
+        orders_.prefetchSlot(makeKey(c.clientId, c.clientOrderId));
+    }
+    void prefetchOrder(const Command& c) const noexcept {
+        const OrderIndex index = orders_.guess(makeKey(c.clientId, c.clientOrderId));
+        if (index != kNullOrder) __builtin_prefetch(&pool_[index], 1);
+    }
+
     [[nodiscard]] std::uint32_t restingOrders() const noexcept { return orders_.size(); }
     [[nodiscard]] std::uint64_t eventCount() const noexcept { return eventSequence_; }
 

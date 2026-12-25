@@ -71,6 +71,12 @@ void Server::runMatching() {
         }
         idle.reset();
         for (std::size_t i = 0; i < available; ++i) {
+            // With a backlog, start loading what the next commands will touch.
+            const std::size_t waiting = available - i;
+            if (waiting > engine_.kPrefetchSlot)
+                engine_.prefetchSlot(shared_.toMatching.peek(engine_.kPrefetchSlot));
+            if (waiting > engine_.kPrefetchOrder)
+                engine_.prefetchOrder(shared_.toMatching.peek(engine_.kPrefetchOrder));
             engine_.onCommand(shared_.toMatching.peek());
             shared_.toMatching.consume(1);
         }

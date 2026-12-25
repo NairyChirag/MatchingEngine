@@ -82,7 +82,8 @@ private:
 };
 
 template <template <typename> class Engine>
-void measure(const char* name, const me::Scenario& scenario, const me::Flow& flow, int runs) {
+void measure(const char* name, const me::Scenario& scenario, const me::Flow& flow, int runs,
+             bool prefetch = false) {
     const Counters counters;
     std::vector<double> ns;
     std::array<double, kCounters.size()> best{};
@@ -92,7 +93,18 @@ void measure(const char* name, const me::Scenario& scenario, const me::Flow& flo
         for (const me::Command& c : flow.prefill) engine->onCommand(c);
         counters.start();
         const std::uint64_t start = me::nowNs();
-        for (const me::Command& c : flow.commands) engine->onCommand(c);
+        if constexpr (requires { engine->prefetchSlot(flow.commands[0]); }) {
+            const std::size_t count = flow.commands.size();
+            for (std::size_t i = 0; i < count; ++i) {
+                if (prefetch && i + engine->kPrefetchSlot < count) {
+                    engine->prefetchSlot(flow.commands[i + engine->kPrefetchSlot]);
+                    engine->prefetchOrder(flow.commands[i + engine->kPrefetchOrder]);
+                }
+                engine->onCommand(flow.commands[i]);
+            }
+        } else {
+            for (const me::Command& c : flow.commands) engine->onCommand(c);
+        }
         const auto elapsed = static_cast<double>(me::nowNs() - start);
         const auto values = counters.stop();
         const auto n = static_cast<double>(flow.commands.size());
@@ -121,6 +133,7 @@ int main(int argc, char** argv) {
         if (!only.empty() && only != s.name) continue;
         const me::Flow flow = me::generateFlow(s.flow);
         measure<me::MatchingEngine>("fast", s, flow, runs);
+        if (args.flag("--prefetch")) measure<me::MatchingEngine>("prefetch", s, flow, runs, true);
         if (args.flag("--reference")) measure<me::ref::ReferenceEngine>("reference", s, flow, runs);
     }
     return 0;

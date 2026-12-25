@@ -33,6 +33,17 @@ public:
         }
     }
 
+    // Hints for a lookup that is coming soon; neither changes anything.
+    void prefetchSlot(OrderKey key) const noexcept {
+        __builtin_prefetch(&slots_[hash(key) & mask_]);
+    }
+    // Where the order probably is: the first slot whose tag matches.
+    [[nodiscard]] OrderIndex guess(OrderKey key) const noexcept {
+        const std::uint32_t tag = hash(key);
+        const Slot& s = slots_[tag & mask_];
+        return s.tag == tag ? s.value : kNullOrder;
+    }
+
     // The key must not be present.
     void insert(OrderKey key, OrderIndex value) noexcept {
         const std::uint32_t tag = hash(key);
