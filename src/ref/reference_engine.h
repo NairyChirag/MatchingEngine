@@ -34,12 +34,20 @@ struct RefOrder {
 
 using Queue = std::list<RefOrder>; // front is oldest
 
+// The total is kept and not summed on demand, so that as a benchmark baseline
+// this book is slow only because of its containers.
+struct RefLevel {
+    Queue queue;
+    LevelQuantity quantity = 0;
+};
+using Levels = std::map<Price, RefLevel>;
+
 struct RefBook {
     SymbolConfig config;
-    std::map<Price, Queue> bids; // best is the last key
-    std::map<Price, Queue> asks; // best is the first key
+    Levels bids; // best is the last key
+    Levels asks; // best is the first key
     TopInfo lastTop{};
-    std::map<Price, Queue>& side(Side s) { return s == Side::Buy ? bids : asks; }
+    Levels& side(Side s) { return s == Side::Buy ? bids : asks; }
 };
 
 template <typename Sink> class ReferenceEngine {
@@ -83,8 +91,9 @@ public:
         };
         for (const std::uint32_t id : order_) {
             const RefBook& book = books_.at(id);
-            for (auto it = book.bids.rbegin(); it != book.bids.rend(); ++it) visitQueue(it->second);
-            for (const auto& [price, queue] : book.asks) visitQueue(queue);
+            for (auto it = book.bids.rbegin(); it != book.bids.rend(); ++it)
+                visitQueue(it->second.queue);
+            for (const auto& [price, level] : book.asks) visitQueue(level.queue);
         }
     }
 
@@ -159,6 +168,7 @@ private:
         }
         if (c.price == resting.price && c.quantity <= resting.total) {
             const bool changed = c.quantity != resting.total;
+            book.side(resting.side).at(resting.price).quantity -= resting.total - c.quantity;
             resting.total = c.quantity;
             emitOrder(EventType::Modified, resting, 0, resting.total, resting.remaining());
             if (changed) emitLevel(book, resting.side, resting.price);
@@ -181,7 +191,7 @@ private:
         return taker == Side::Buy ? price <= limit : price >= limit;
     }
 
-    static std::map<Price, Queue>::iterator best(RefBook& book, Side side) {
+    static Levels::iterator best(RefBook& book, Side side) {
         auto& levels = book.side(side);
         if (levels.empty()) return levels.end();
         return side == Side::Buy ? std::prev(levels.end()) : levels.begin();
@@ -190,8 +200,12 @@ private:
     // Everything the taker could trade with at its limit.
     static LevelQuantity available(RefBook& book, Side taker, Price limit) {
         LevelQuantity sum = 0;
-        for (const auto& [price, queue] : book.side(opposite(taker)))
-            if (acceptable(taker, limit, price)) sum += quantityOf(queue);
+        if (taker == Side::Buy)
+            for (auto it = book.asks.begin(); it != book.asks.end() && it->first <= limit; ++it)
+                sum += it->second.quantity;
+        else
+            for (auto it = book.bids.rbegin(); it != book.bids.rend() && it->first >= limit; ++it)
+                sum += it->second.quantity;
         return sum;
     }
 
@@ -202,12 +216,13 @@ private:
             if (level == book.side(other).end() || !acceptable(taker.side, limit, level->first))
                 return;
             const Price price = level->first;
-            Queue& queue = level->second;
+            Queue& queue = level->second.queue;
             while (taker.remaining() > 0 && !queue.empty()) {
                 RefOrder& maker = queue.front();
                 const Quantity fill = std::min(taker.remaining(), maker.remaining());
                 taker.filled += fill;
                 maker.filled += fill;
+                level->second.quantity -= fill;
                 emitTrade(taker, maker, fill);
                 if (maker.remaining() == 0) {
                     live_.erase(makeKey(maker.clientId, maker.clientOrderId));
@@ -220,8 +235,10 @@ private:
     }
 
     void rest(RefBook& book, const RefOrder& order) {
-        Queue& queue = book.side(order.side)[order.price];
+        RefLevel& level = book.side(order.side)[order.price];
+        Queue& queue = level.queue;
         queue.push_back(order);
+        level.quantity += order.remaining();
         live_[makeKey(order.clientId, order.clientOrderId)] = std::prev(queue.end());
         emitLevel(book, order.side, order.price);
     }
@@ -229,16 +246,11 @@ private:
     RefOrder takeOut(RefBook& book, Queue::iterator it) {
         const RefOrder order = *it;
         const auto level = book.side(order.side).find(order.price);
-        level->second.erase(it);
-        if (level->second.empty()) book.side(order.side).erase(level);
+        level->second.queue.erase(it);
+        level->second.quantity -= order.remaining();
+        if (level->second.queue.empty()) book.side(order.side).erase(level);
         live_.erase(makeKey(order.clientId, order.clientOrderId));
         return order;
-    }
-
-    static LevelQuantity quantityOf(const Queue& queue) {
-        LevelQuantity sum = 0;
-        for (const RefOrder& o : queue) sum += o.remaining();
-        return sum;
     }
 
     template <typename Reason> static std::uint8_t code(Reason r) {
@@ -287,8 +299,8 @@ private:
         e.level.price = price;
         const auto level = book.side(side).find(price);
         if (level != book.side(side).end()) {
-            e.level.quantity = quantityOf(level->second);
-            e.level.orderCount = static_cast<std::uint32_t>(level->second.size());
+            e.level.quantity = level->second.quantity;
+            e.level.orderCount = static_cast<std::uint32_t>(level->second.queue.size());
         }
         sink_.onEvent(e);
     }
@@ -297,11 +309,11 @@ private:
         TopInfo top{};
         if (const auto bid = best(book, Side::Buy); bid != book.bids.end()) {
             top.bidPrice = bid->first;
-            top.bidQuantity = quantityOf(bid->second);
+            top.bidQuantity = bid->second.quantity;
         }
         if (const auto ask = best(book, Side::Sell); ask != book.asks.end()) {
             top.askPrice = ask->first;
-            top.askQuantity = quantityOf(ask->second);
+            top.askQuantity = ask->second.quantity;
         }
         if (top.bidPrice == book.lastTop.bidPrice && top.bidQuantity == book.lastTop.bidQuantity &&
             top.askPrice == book.lastTop.askPrice && top.askQuantity == book.lastTop.askQuantity)

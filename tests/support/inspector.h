@@ -67,7 +67,9 @@ struct EngineInspector {
                 book.bids.rbegin()->first >= book.asks.begin()->first)
                 return "book is crossed";
             for (const auto* side : {&book.bids, &book.asks})
-                for (const auto& [price, queue] : *side) {
+                for (const auto& [price, level] : *side) {
+                    const auto& queue = level.queue;
+                    LevelQuantity quantity = 0;
                     if (queue.empty()) return "empty level left behind";
                     for (auto it = queue.begin(); it != queue.end(); ++it) {
                         if (it->remaining() == 0) return "resting order with nothing remaining";
@@ -77,8 +79,10 @@ struct EngineInspector {
                             engine.live_.find(makeKey(it->clientId, it->clientOrderId));
                         if (live == engine.live_.end() || &*live->second != &*it)
                             return "map does not find order";
+                        quantity += it->remaining();
                         ++resting;
                     }
+                    if (quantity != level.quantity) return "level quantity is not the sum";
                 }
         }
         if (resting != engine.live_.size()) return "map size is not the resting count";
