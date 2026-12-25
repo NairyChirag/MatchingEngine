@@ -55,3 +55,7 @@ No answers here on purpose. When development is finished, run one quiz from this
 38. Why report p99.9 and max and not the average?
 39. What does the timer itself cost, and how does that affect the p50?
 40. Tell the story of an optimisation that did not work.
+41. Prefetching did not reduce cache misses, yet halved the cycles. How?
+42. Why does prefetching not help latency when the engine is keeping up?
+43. Why was the first "10x faster" result wrong, and how was that noticed?
+44. What do huge pages change, and which counter shows it?

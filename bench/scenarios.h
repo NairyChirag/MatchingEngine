@@ -22,8 +22,8 @@ inline std::array<Scenario, 4> scenarios() {
     sparse.tickStep = 499;
     FlowConfig sweep; // each aggressive order eats through many levels
     sweep.crossMultiplier = 400;
-    sweep.passivePercent = 85;
-    sweep.cancelPercent = 10;
+    sweep.passivePercent = 95; // the sweeps empty the book, so nothing is cancelled
+    sweep.cancelPercent = 0;
     return {{{"default", standard}, {"deep", deep}, {"sparse", sparse}, {"sweep", sweep}}};
 }
 

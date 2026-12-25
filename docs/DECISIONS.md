@@ -36,6 +36,7 @@ Each entry: context, options, choice, consequence. Entries marked **spec** settl
 
 ## 7. Backward-shift deletion and a seeded hash
 - **Context:** clients choose half of every key. Tombstones make a long-running table slower and slower.
+- **Slots:** 8 bytes, a 32-bit hash tag and the pool index. A tag match is confirmed against the key in the order.
 - **Choice:** linear probing at most half full, backward-shift erase, MurmurHash3 finaliser over `key ^ seed`. The server picks a random seed at startup.
 - **Consequence:** probe length depends only on the current contents, and a client cannot aim for collisions. The seed changes memory layout and never output, so replay is unaffected (tested).
 
@@ -75,3 +76,8 @@ Each entry: context, options, choice, consequence. Entries marked **spec** settl
 ## 15. Header-only core
 - **Context:** the engine is a template over its sink so that `onEvent` can be inlined.
 - **Consequence:** the core cannot live in a `.cpp`. Compile times are fine at this size.
+
+## 16. Performance choices
+Huge pages, 32-byte orders, 8-byte hash slots, a cached best price and prefetching were each kept or rejected on measurements. See the optimisation log in [BENCHMARKS.md](BENCHMARKS.md).
+- **Consequence of the cached best price:** it duplicates what the bitmap knows. The invariant check walks each book from the cached value and compares the result with a scan of every level.
+- **Consequence of 32-byte orders:** at most 65,536 symbols, checked at startup.
