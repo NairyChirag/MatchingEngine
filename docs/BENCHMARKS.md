@@ -24,18 +24,18 @@
 
 ## Core throughput
 
-One thread, commands already in memory, best-quality (quietest) run. Median ns per command of 9 passes.
+One thread, commands already in memory. Median of 9 passes, from the quieter of two runs.
 
 `build/release/bench/core_counters --cpu=4 --runs=9 --reference --prefetch`
 
 | Scenario | Fast | Fast, with a backlog (prefetching) | Reference (`std::map`) | Fast vs reference |
 | --- | --- | --- | --- | --- |
 | default | **36.6 ns, 27 M/s** | 34.0 ns | 97.0 ns | 2.7x |
-| deep | 142 ns | **56.6 ns** | 275 to 358 ns | about 2x, 5x or more with a backlog |
+| deep | 142 ns | **56.6 ns** | 275 to 358 ns | about 2x, 5x with a backlog |
 | sparse | 32.6 ns | 36.3 ns | 73.7 ns | 2.3x |
 | sweep | 49.5 ns | 52.3 ns | 157.8 ns | 3.2x |
 
-Runs while the host was busy were 1.5 to 3 times slower for both books. Cycle counts vary much less than time, so the experiments below compare cycles.
+Runs while the host was busy were up to 3 times slower. Cycle counts vary much less than time, so the experiments below compare cycles.
 
 ## Core latency per command
 
