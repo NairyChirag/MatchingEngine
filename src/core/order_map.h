@@ -20,34 +20,39 @@ public:
         : slots_(std::bit_ceil(static_cast<std::size_t>(maxEntries) * 2)), mask_(slots_.size() - 1),
           seed_(seed) {}
 
-    [[nodiscard]] OrderIndex find(OrderKey key) const noexcept {
-        for (std::size_t i = home(key);; i = (i + 1) & mask_) {
+    // keyOf(index) must return the key stored under that index. Slots hold only
+    // part of the hash, so a match is confirmed against the order itself, which
+    // the caller is about to read anyway.
+    template <typename KeyOf>
+    [[nodiscard]] OrderIndex find(OrderKey key, KeyOf&& keyOf) const noexcept {
+        const std::uint32_t tag = hash(key);
+        for (std::size_t i = tag & mask_;; i = (i + 1) & mask_) {
             const Slot& s = slots_[i];
             if (s.value == kNullOrder) return kNullOrder;
-            if (s.key == key) return s.value;
+            if (s.tag == tag && keyOf(s.value) == key) return s.value;
         }
     }
 
     // The key must not be present.
     void insert(OrderKey key, OrderIndex value) noexcept {
-        std::size_t i = home(key);
+        const std::uint32_t tag = hash(key);
+        std::size_t i = tag & mask_;
         while (slots_[i].value != kNullOrder) i = (i + 1) & mask_;
-        slots_[i] = Slot{key, value, 0};
+        slots_[i] = Slot{tag, value};
         ++size_;
     }
 
-    bool erase(OrderKey key) noexcept {
-        std::size_t hole = home(key);
-        for (;; hole = (hole + 1) & mask_) {
-            if (slots_[hole].value == kNullOrder) return false;
-            if (slots_[hole].key == key) break;
-        }
+    // The key must be present, stored under `value`. Every value is stored once,
+    // so it identifies the slot without looking at any key.
+    void erase(OrderKey key, OrderIndex value) noexcept {
+        std::size_t hole = hash(key) & mask_;
+        while (slots_[hole].value != value) hole = (hole + 1) & mask_;
         for (std::size_t i = (hole + 1) & mask_; slots_[i].value != kNullOrder;
              i = (i + 1) & mask_) {
             // An entry may fill the hole only if the hole is not before its
             // home, or a later find would stop short of it. Distances are taken
             // modulo the table size so wrap-around needs no special case.
-            const std::size_t fromHome = (i - home(slots_[i].key)) & mask_;
+            const std::size_t fromHome = (i - slots_[i].tag) & mask_;
             const std::size_t fromHole = (i - hole) & mask_;
             if (fromHome >= fromHole) {
                 slots_[hole] = slots_[i];
@@ -56,20 +61,20 @@ public:
         }
         slots_[hole].value = kNullOrder;
         --size_;
-        return true;
     }
 
     [[nodiscard]] std::uint32_t size() const noexcept { return size_; }
     [[nodiscard]] std::size_t slotCount() const noexcept { return slots_.size(); }
 
 private:
+    // Eight slots to a cache line.
     struct Slot {
-        OrderKey key = 0;
-        OrderIndex value = kNullOrder; // kNullOrder marks an empty slot; every key is legal
-        std::uint32_t reserved = 0;
+        std::uint32_t tag = 0;         // the hash; its low bits are the home slot
+        OrderIndex value = kNullOrder; // kNullOrder marks an empty slot
     };
+    static_assert(sizeof(Slot) == 8);
 
-    [[nodiscard]] std::size_t home(OrderKey key) const noexcept {
+    [[nodiscard]] std::uint32_t hash(OrderKey key) const noexcept {
         // MurmurHash3's finaliser. Clients choose half of the key, so a plain
         // multiply would let one build long probe chains on purpose.
         std::uint64_t h = key ^ seed_;
@@ -78,7 +83,7 @@ private:
         h ^= h >> 33;
         h *= 0xc4ceb9fe1a85ec53ULL;
         h ^= h >> 33;
-        return static_cast<std::size_t>(h) & mask_;
+        return static_cast<std::uint32_t>(h);
     }
 
     HugeVector<Slot> slots_;

@@ -91,7 +91,7 @@ private:
         if ((c.flags & kFlagPostOnly) != 0 && !(limit && gtc))
             return RejectReason::PostOnlyNotAllowed;
         if (limit && !book.inRange(c.price)) return RejectReason::PriceOutOfRange;
-        if (orders_.find(makeKey(c.clientId, c.clientOrderId)) != kNullOrder)
+        if (lookup(makeKey(c.clientId, c.clientOrderId)) != kNullOrder)
             return RejectReason::DuplicateOrderId;
         // Checked before matching: a rejected order must not have traded, and
         // whether a remainder will need the slot is not known yet.
@@ -261,13 +261,17 @@ private:
         return static_cast<std::uint16_t>(&book - books_.data());
     }
     [[nodiscard]] OrderIndex findOrder(const OrderBook& book, const Command& c) const noexcept {
-        const OrderIndex index = orders_.find(makeKey(c.clientId, c.clientOrderId));
+        const OrderIndex index = lookup(makeKey(c.clientId, c.clientOrderId));
         if (index != kNullOrder && pool_[index].bookIndex != bookIndex(book)) return kNullOrder;
         return index;
     }
 
+    [[nodiscard]] OrderIndex lookup(OrderKey key) const noexcept {
+        return orders_.find(key, [this](OrderIndex index) { return pool_[index].key; });
+    }
+
     void release(OrderIndex index) noexcept {
-        orders_.erase(pool_[index].key);
+        orders_.erase(pool_[index].key, index);
         pool_.release(index);
     }
 

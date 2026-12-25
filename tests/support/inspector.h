@@ -35,7 +35,7 @@ struct EngineInspector {
                         if (order.level != i || order.side != side ||
                             order.bookIndex != b)
                             return "order on the wrong level";
-                        if (engine.orders_.find(order.key) != o) return "map does not find order";
+                        if (engine.lookup(order.key) != o) return "map does not find order";
                         quantity += order.remaining;
                         prev = o;
                         if (++count > engine.pool_.capacity()) return "cycle in level list";
