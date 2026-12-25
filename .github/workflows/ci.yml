@@ -4,11 +4,18 @@ on:
   pull_request:
 
 env:
-  PACKAGES: ninja-build clang clang-format clang-tidy libgtest-dev libbenchmark-dev libhdr-histogram-dev
+  DEBIAN_FRONTEND: noninteractive
+  # Installed before the checkout, which needs git to create a repository.
+  PACKAGES: build-essential cmake git ninja-build clang clang-format clang-tidy libgtest-dev libbenchmark-dev libhdr-histogram-dev
 
 jobs:
   test:
     runs-on: ubuntu-24.04
+    # 24.04 itself has no HdrHistogram_c package. ThreadSanitizer turns address
+    # randomisation off for itself, which Docker's default profile forbids.
+    container:
+      image: ubuntu:26.04
+      options: --security-opt seccomp=unconfined
     strategy:
       fail-fast: false
       matrix:
@@ -18,10 +25,8 @@ jobs:
       CC: ${{ matrix.compiler }}
       CXX: ${{ matrix.compiler == 'gcc' && 'g++' || 'clang++' }}
     steps:
+      - run: apt-get update && apt-get install -y $PACKAGES
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y $PACKAGES
-      # ThreadSanitizer cannot map its shadow memory with the runner's default.
-      - run: sudo sysctl vm.mmap_rnd_bits=28
       - run: cmake --preset ${{ matrix.preset }}
       - run: cmake --build --preset ${{ matrix.preset }}
       - run: ctest --preset ${{ matrix.preset }}
@@ -37,19 +42,25 @@ jobs:
 
   fuzz:
     runs-on: ubuntu-24.04
+    container:
+      image: ubuntu:26.04
+      options: --security-opt seccomp=unconfined
     steps:
+      - run: apt-get update && apt-get install -y $PACKAGES
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y $PACKAGES
-      - run: sudo sysctl vm.mmap_rnd_bits=28
       - run: cmake --preset fuzz && cmake --build --preset fuzz --target decoder_fuzz commands_fuzz
       - run: build/fuzz/fuzz/decoder_fuzz -max_total_time=60
       - run: build/fuzz/fuzz/commands_fuzz -max_total_time=120 -max_len=4096
 
   lint:
     runs-on: ubuntu-24.04
+    container:
+      image: ubuntu:26.04
+      options: --security-opt seccomp=unconfined
     steps:
+      - run: apt-get update && apt-get install -y $PACKAGES
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y $PACKAGES
+      - run: git config --global --add safe.directory '*'
       - run: git ls-files '*.h' '*.cpp' | xargs clang-format --dry-run --Werror
       - run: CXX=clang++ cmake --preset debug
       - run: git ls-files 'src/*.cpp' 'tools/*.cpp' | xargs clang-tidy -p build/debug --quiet

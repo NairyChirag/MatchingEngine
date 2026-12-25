@@ -31,7 +31,7 @@ The book is a flat array of price levels with a hierarchical bitmap over it, ord
 
 ## Build and run
 
-On Ubuntu 24.04 or later:
+On Ubuntu 26.04 (older releases have no `libhdr-histogram-dev` package; there, build [HdrHistogram_c](https://github.com/HdrHistogram/HdrHistogram_c) from source first):
 
 ```sh
 sudo apt install build-essential cmake ninja-build clang libgtest-dev libbenchmark-dev libhdr-histogram-dev

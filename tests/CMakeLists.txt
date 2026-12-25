@@ -12,7 +12,11 @@ me_test(rules_test rules_test.cpp)
 me_test(bitmap_test bitmap_test.cpp)
 me_test(order_map_test order_map_test.cpp)
 me_test(order_book_test order_book_test.cpp)
-me_test(allocation_test allocation_test.cpp)
+# This test replaces operator new to count allocations. Clang's ThreadSanitizer
+# runtime defines the same functions, so the two cannot be linked together.
+if(NOT (CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND ME_SANITIZE MATCHES "thread"))
+  me_test(allocation_test allocation_test.cpp)
+endif()
 
 add_executable(differential_test differential_test.cpp)
 target_include_directories(differential_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
