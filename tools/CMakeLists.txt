@@ -1,0 +1,12 @@
+find_path(HDR_INCLUDE_DIR hdr/hdr_histogram.h REQUIRED)
+find_library(HDR_LIBRARY hdr_histogram REQUIRED)
+add_library(me_hdr INTERFACE)
+target_include_directories(me_hdr SYSTEM INTERFACE ${HDR_INCLUDE_DIR})
+target_link_libraries(me_hdr INTERFACE ${HDR_LIBRARY})
+
+foreach(tool replay journal_inspect genjournal bookview loadgen)
+  add_executable(${tool} ${tool}.cpp)
+  target_include_directories(${tool} PRIVATE ${PROJECT_SOURCE_DIR})
+  target_link_libraries(${tool} PRIVATE me_runtime)
+endforeach()
+target_link_libraries(loadgen PRIVATE me_hdr)

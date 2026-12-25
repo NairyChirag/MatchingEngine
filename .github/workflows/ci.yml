@@ -1,0 +1,55 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+env:
+  PACKAGES: ninja-build clang clang-format clang-tidy libgtest-dev libbenchmark-dev libhdr-histogram-dev
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+        preset: [debug, release, asan-ubsan, tsan]
+    env:
+      CC: ${{ matrix.compiler }}
+      CXX: ${{ matrix.compiler == 'gcc' && 'g++' || 'clang++' }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y $PACKAGES
+      # ThreadSanitizer cannot map its shadow memory with the runner's default.
+      - run: sudo sysctl vm.mmap_rnd_bits=28
+      - run: cmake --preset ${{ matrix.preset }}
+      - run: cmake --build --preset ${{ matrix.preset }}
+      - run: ctest --preset ${{ matrix.preset }}
+      - name: crash test
+        if: matrix.preset == 'release'
+        run: tests/crash_test.sh build/release 5
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: failure-${{ matrix.compiler }}-${{ matrix.preset }}
+          path: build/**/failure-*.txt
+          if-no-files-found: ignore
+
+  fuzz:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y $PACKAGES
+      - run: sudo sysctl vm.mmap_rnd_bits=28
+      - run: cmake --preset fuzz && cmake --build --preset fuzz --target decoder_fuzz commands_fuzz
+      - run: build/fuzz/fuzz/decoder_fuzz -max_total_time=60
+      - run: build/fuzz/fuzz/commands_fuzz -max_total_time=120 -max_len=4096
+
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y $PACKAGES
+      - run: git ls-files '*.h' '*.cpp' | xargs clang-format --dry-run --Werror
+      - run: CXX=clang++ cmake --preset debug
+      - run: git ls-files 'src/*.cpp' 'tools/*.cpp' | xargs clang-tidy -p build/debug --quiet

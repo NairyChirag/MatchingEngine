@@ -1,4 +1,4 @@
-foreach(target commands_fuzz)
+foreach(target decoder_fuzz commands_fuzz)
   add_executable(${target} ${target}.cpp)
   target_include_directories(${target} PRIVATE ${PROJECT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/tests)
   target_link_libraries(${target} PRIVATE me_core)
