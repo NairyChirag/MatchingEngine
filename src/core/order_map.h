@@ -7,8 +7,8 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
-#include <vector>
 
+#include "core/huge_page_allocator.h"
 #include "core/order_pool.h"
 #include "core/types.h"
 
@@ -81,7 +81,7 @@ private:
         return static_cast<std::size_t>(h) & mask_;
     }
 
-    std::vector<Slot> slots_;
+    HugeVector<Slot> slots_;
     std::size_t mask_;
     std::uint64_t seed_;
     std::uint32_t size_ = 0;

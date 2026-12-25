@@ -3,10 +3,10 @@
 #pragma once
 
 #include <cstdint>
-#include <vector>
 
 #include "core/bitmap.h"
 #include "core/config.h"
+#include "core/huge_page_allocator.h"
 #include "core/order_pool.h"
 #include "core/types.h"
 
@@ -104,7 +104,7 @@ public:
 private:
     struct BookSide {
         explicit BookSide(std::uint32_t count) : levels(count), occupied(count) {}
-        std::vector<Level> levels;
+        HugeVector<Level> levels;
         HierarchicalBitmap occupied;
     };
 

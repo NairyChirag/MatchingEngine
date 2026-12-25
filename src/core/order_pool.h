@@ -1,8 +1,8 @@
 // Fixed set of order slots with a free list threaded through `next`.
 #pragma once
 
+#include "core/huge_page_allocator.h"
 #include <cstdint>
-#include <vector>
 
 #include "core/types.h"
 
@@ -59,7 +59,7 @@ public:
     [[nodiscard]] OrderIndex freeHead() const noexcept { return freeHead_; }
 
 private:
-    std::vector<Order> orders_;
+    HugeVector<Order> orders_;
     std::uint32_t free_;
     OrderIndex freeHead_ = kNullOrder;
 };
