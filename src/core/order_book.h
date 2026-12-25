@@ -46,12 +46,7 @@ public:
     }
 
     // Highest bid or lowest ask, or npos.
-    template <Side S> [[nodiscard]] std::uint32_t best() const noexcept {
-        if constexpr (S == Side::Buy)
-            return at(S).occupied.last();
-        else
-            return at(S).occupied.first();
-    }
+    template <Side S> [[nodiscard]] std::uint32_t best() const noexcept { return at(S).best; }
     // Next occupied level away from the touch, or npos.
     template <Side S> [[nodiscard]] std::uint32_t worse(std::uint32_t index) const noexcept {
         if constexpr (S == Side::Buy)
@@ -73,6 +68,9 @@ public:
         if (lvl.tail == kNullOrder) {
             lvl.head = orderIndex;
             side.occupied.set(index);
+            if (side.best == npos ||
+                (order.side == Side::Buy ? index > side.best : index < side.best))
+                side.best = index;
         } else {
             pool[lvl.tail].next = orderIndex;
         }
@@ -96,7 +94,11 @@ public:
         else
             pool[order.next].prev = order.prev;
         lvl.quantity -= order.remaining;
-        if (--lvl.count == 0) side.occupied.clear(index);
+        if (--lvl.count == 0) {
+            side.occupied.clear(index);
+            if (index == side.best)
+                side.best = order.side == Side::Buy ? side.occupied.last() : side.occupied.first();
+        }
     }
 
     TopInfo lastTop{}; // what the last TopOfBook event said
@@ -106,6 +108,7 @@ private:
         explicit BookSide(std::uint32_t count) : levels(count), occupied(count) {}
         HugeVector<Level> levels;
         HierarchicalBitmap occupied;
+        std::uint32_t best = npos;
     };
 
     static std::uint32_t levelCount(const SymbolConfig& c) {
