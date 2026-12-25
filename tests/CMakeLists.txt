@@ -1,0 +1,22 @@
+find_package(GTest REQUIRED)
+include(GoogleTest)
+
+function(me_test name)
+  add_executable(${name} ${ARGN})
+  target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR})
+  target_link_libraries(${name} PRIVATE me_core GTest::gtest GTest::gtest_main Threads::Threads)
+  gtest_discover_tests(${name} DISCOVERY_TIMEOUT 60)
+endfunction()
+
+me_test(rules_test rules_test.cpp)
+me_test(bitmap_test bitmap_test.cpp)
+me_test(order_map_test order_map_test.cpp)
+me_test(order_book_test order_book_test.cpp)
+me_test(allocation_test allocation_test.cpp)
+
+add_executable(differential_test differential_test.cpp)
+target_include_directories(differential_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+                                                     ${PROJECT_SOURCE_DIR})
+target_link_libraries(differential_test PRIVATE me_core GTest::gtest GTest::gtest_main)
+gtest_discover_tests(differential_test DISCOVERY_TIMEOUT 60
+  PROPERTIES ENVIRONMENT "ME_DIFF_COMMANDS=${ME_DIFF_COMMANDS}" TIMEOUT 1800)

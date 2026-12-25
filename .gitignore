@@ -1,0 +1,10 @@
+/build/
+/.cache/
+compile_commands.json
+*.journal
+!/tests/golden/*.journal
+perf.data*
+crash-*
+leak-*
+timeout-*
+failure-*.txt
